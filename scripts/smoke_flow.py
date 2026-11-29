@@ -8,18 +8,11 @@ import json
 from pathlib import Path
 
 import numpy as np
-from scipy.linalg import cho_factor
 
+from kf.data import sample_gp_1d
 from kf.flow import kernel_flow
-from kf.kernels import KernelSpec, gaussian, lengthscale_to_w, w_to_lengthscale
+from kf.kernels import KernelSpec, lengthscale_to_w, w_to_lengthscale
 from kf.mle import fit_mle
-
-
-def sample_gp_1d(rng, N, l_star, s2, noise_var):
-    x = rng.uniform(size=(N, 1))
-    C = s2 * gaussian(x, x, lengthscale_to_w(l_star)) + noise_var * np.eye(N)
-    L = cho_factor(C, lower=True)[0]
-    return x, np.tril(L) @ rng.standard_normal(N)
 
 
 def main():
@@ -38,7 +31,7 @@ def main():
 
     summary = {"config": vars(a) | {"l_star": l_star, "lam": lam, "N": 400, "N_f": 100}, "runs": {}}
     windows = [(0, 100), (a.steps // 2 - 100, a.steps // 2 + 100), (a.steps - 300, a.steps)]
-    checkpoints = [0, 100, 300, 1000, 2000, a.steps]
+    checkpoints = sorted({t for t in (0, 100, 300, 1000, 2000) if t <= a.steps} | {a.steps})
     for opt in ("adam", "nsgd"):
         for l0 in (0.5, 0.02):
             name = f"{opt}_l0_{l0}"

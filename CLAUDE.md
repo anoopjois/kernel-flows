@@ -51,7 +51,7 @@ Baselines:
 Prediction for every method: f_hat(x*) = k(x*, X) (k(X,X) + lam I)^{-1} y on ALL training points.
 
 ## Layout
-src/kf/{kernels,rho,flow,mle,predict}.py ; tests/ ; experiments/{e1_lengthscale,e2_ard}.py ;
+src/kf/{kernels,rho,flow,mle,predict,data}.py ; tests/ ; experiments/{e1_lengthscale,e2_ard}.py ;
 scripts/ ; runs/ (gitignored) ; results/ (json + png, committed) ; README.md
 
 ## Tests (all must pass before any experiment)
@@ -63,6 +63,10 @@ scripts/ ; runs/ (gitignored) ; results/ (json + png, committed) ; README.md
    coefficients, ||u_f-u_c||^2 / ||u_f||^2 = (a_f - a_c)^T Theta (a_f - a_c) / a_f^T Theta a_f.
 5. rho unchanged when Theta is scaled by a constant.
 6. rho = 0 when s_c = s_f.
+7. Under the true kernel rho ~ Beta((N_f-N_c)/2, N_c/2) (mean 1/2): 1-D GP, l* = 0.1, lam = 1e-4,
+   N_f = 100, N_c = 50, a fresh GP sample for each of 50,000 batches (seed 7). Mean rho within 3
+   standard errors of 0.5 and KS test against Beta(25, 25) with p > 0.01. Marked @pytest.mark.slow
+   (deselected by default; run with `pytest -m slow`).
 
 ## E1: well-specified lengthscale recovery (1-D)
 x ~ U[0,1], N = 400, y ~ GP(0, Gaussian kernel, l* = 0.1, s2 = 1) + noise variance 1e-4.

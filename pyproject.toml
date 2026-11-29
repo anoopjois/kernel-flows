@@ -12,3 +12,5 @@ where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+addopts = "-m 'not slow'"
+markers = ["slow: long-running statistical tests (deselected by default; run with -m slow)"]
