@@ -84,6 +84,17 @@ batches (seed 0), with l*, l_KF and l_MLE marked and a horizontal line at rho = 
 results/e1_traj.png: log l vs step, both inits.
 Report what actually happens.
 
+E1 diagnostics (experiments/e1_diagnostics.py). Purpose: tell apart (A) "rho is uninformative about
+l*" from (B) "rho's minimum tracks l* but the landscape has several minima, so local descent gets
+stuck". Same data seeds, flow seeds and KF settings as E1.
+1. Landscape for all 20 seeds, log grid 0.002..2 (80 points), 500 batches each. Per seed: argmin l
+   and argmin / l*; their median and IQR. results/e1_landscape_all.png: all 20 curves faint, their
+   mean in bold, l* and rho = 1/2 marked.
+2. KF initialised at l0 = l* = 0.1, 20 seeds: final l mean, sd, above/below counts.
+3. "Global KF": per seed, KF initialised at that seed's landscape argmin (the grid value). Final l
+   and held-out RMSE next to MLE.
+All saved under new keys in results/e1.json; existing keys are never overwritten.
+
 ## E2: misspecified regression, 5-D with irrelevant inputs
 x ~ U[0,1]^5, f(x) = sin(2 pi x1) + 2 (x2 - 0.5)^2; x3..x5 irrelevant. No noise; lam frozen at
 1e-6 for ALL methods. N_train = 1000, N_test = 2000, 5 seeds.

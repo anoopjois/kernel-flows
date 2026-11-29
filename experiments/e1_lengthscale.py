@@ -127,8 +127,11 @@ def main():
                  "l": grid.tolist(), "mean_rho": R.mean(axis=1).tolist(),
                  "se_rho": (R.std(axis=1, ddof=1) / np.sqrt(R.shape[1])).tolist()}
 
-    out = {"config": config, "summary": summary, "per_seed": per_seed, "landscape": landscape}
-    (results / "e1.json").write_text(json.dumps(out, indent=2))
+    # merge: keep keys other scripts (e1_diagnostics.py) have added to e1.json
+    path = results / "e1.json"
+    out = json.loads(path.read_text()) if path.exists() else {}
+    out.update({"config": config, "summary": summary, "per_seed": per_seed, "landscape": landscape})
+    path.write_text(json.dumps(out, indent=2))
 
     # ---- e1_landscape.png
     r0 = per_seed[0]
