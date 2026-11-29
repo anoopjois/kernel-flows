@@ -27,6 +27,14 @@ def gaussian(X1: np.ndarray, X2: np.ndarray, w) -> np.ndarray:
     return np.exp(-np.tensordot(w, D, axes=1))
 
 
+def median_heuristic_lengthscale(X: np.ndarray) -> float:
+    """Median Euclidean distance over all pairs i < j of the rows of X."""
+    X = np.asarray(X, dtype=np.float64)
+    d2 = sq_diffs(X, X).sum(axis=0)
+    iu = np.triu_indices(X.shape[0], k=1)
+    return float(np.median(np.sqrt(d2[iu])))
+
+
 def lengthscale_to_w(l):
     """Isotropic lengthscale l -> weight w = 1 / (2 l^2)."""
     return 1.0 / (2.0 * np.asarray(l, dtype=np.float64) ** 2)
