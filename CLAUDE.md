@@ -1,0 +1,91 @@
+# Kernel Flows (Owhadi & Yoo 2019) from scratch
+
+Paper: H. Owhadi, G. R. Yoo, "Kernel Flows: from learning kernels from data into the abyss",
+J. Comput. Phys. 389 (2019), arXiv:1808.04475. Parametric version only (Algorithm 1, Sec. 3-4)
+unless I ask for more.
+
+Goal: clean NumPy implementation with analytic gradients, plus two experiments producing real,
+reproducible numbers computed by scripts.
+
+## Hard rules
+- numpy, scipy, matplotlib, pytest only. No PyTorch/JAX/sklearn GPs, no autograd. Gradients are
+  analytic and verified by finite differences.
+- float64 everywhere. Never form explicit inverses: use scipy.linalg.cho_factor / cho_solve.
+- Every number in README.md or any report is read from results/*.json written by a script.
+  Never type a number by hand.
+- Fixed seeds. Every script takes --seed and saves its config next to its outputs.
+- Do not change the spec below without asking. If something in it is wrong or fails, stop and tell me.
+- Small commits with clear messages once each task's tests pass.
+
+## Definitions
+Data X (N x d), y (N,).
+Batch: s_f = N_f indices drawn without replacement from {0..N-1}. s_c = N_c = round(N_f/2) indices
+drawn without replacement FROM s_f (a subset of the batch). Fresh draws every step.
+Theta = k_theta(X_f, X_f) + lam * I   (N_f x N_f); Theta_c = principal submatrix on s_c.
+rho(theta) = 1 - (y_c^T Theta_c^{-1} y_c) / (y_f^T Theta^{-1} y_f)
+Interpretation: u_f = kernel interpolant of the batch, u_c = interpolant of the half-batch;
+rho = ||u_f - u_c||^2 / ||u_f||^2 in the RKHS norm, so rho is in [0,1].
+Gradient (Cor. 4.1): yhat = Theta^{-1} y_f; zhat = Theta_c^{-1} y_c zero-padded back to length N_f
+(zeros outside s_c);
+  d rho / d theta_i = -[ (1-rho) yhat^T (dTheta/dtheta_i) yhat - zhat^T (dTheta/dtheta_i) zhat ]
+                      / (y_f^T Theta^{-1} y_f)
+
+Kernel: Gaussian ARD, unit amplitude: k(x,x') = exp(-sum_d w_d (x_d - x'_d)^2).
+Params theta = (log w_1..log w_d, log lam); lam may be frozen.
+dTheta/dlog w_d = -w_d * D_d * K (elementwise), D_d = squared differences in coordinate d.
+dTheta/dlog lam = lam * I.
+Isotropic: one shared w, lengthscale l with w = 1/(2 l^2).
+rho is invariant to multiplying Theta by a constant, so KF cannot learn amplitude; lam is the
+nugget/amplitude ratio.
+
+Algorithm 1 (KF): each step draw (s_f, s_c), compute rho and grad, update theta with Adam
+(lr 1e-2, default betas). Log step, rho, theta to runs/<name>/metrics.csv every 10 steps.
+Final estimate = mean theta over the last 20% of steps. Ablation flag --opt nsgd: paper-style
+normalised step theta <- theta - 0.01 * grad / ||grad||.
+
+Baselines:
+- MLE: maximise GP log marginal likelihood with K = s2 * (k_theta + lam I), learning log s2 and
+  log w (lam frozen at the same value KF uses). Analytic gradient, scipy L-BFGS-B, 5 random
+  restarts, keep best.
+- Median heuristic (isotropic): l = median pairwise distance of training inputs.
+Prediction for every method: f_hat(x*) = k(x*, X) (k(X,X) + lam I)^{-1} y on ALL training points.
+
+## Layout
+src/kf/{kernels,rho,flow,mle,predict}.py ; tests/ ; experiments/{e1_lengthscale,e2_ard}.py ;
+scripts/ ; runs/ (gitignored) ; results/ (json + png, committed) ; README.md
+
+## Tests (all must pass before any experiment)
+1. Central finite-difference check of the rho gradient (h=1e-6): max relative error < 1e-5, for
+   isotropic, ARD, and with lam learned.
+2. Same for the MLE negative log-likelihood gradient.
+3. rho in [0,1] over 1000 random (batch, theta) draws.
+4. rho computed two independent ways agrees to 1e-10: the quotient formula vs explicit interpolant
+   coefficients, ||u_f-u_c||^2 / ||u_f||^2 = (a_f - a_c)^T Theta (a_f - a_c) / a_f^T Theta a_f.
+5. rho unchanged when Theta is scaled by a constant.
+6. rho = 0 when s_c = s_f.
+
+## E1: well-specified lengthscale recovery (1-D)
+x ~ U[0,1], N = 400, y ~ GP(0, Gaussian kernel, l* = 0.1, s2 = 1) + noise variance 1e-4.
+KF: isotropic, lam frozen at 1e-4, learn log l only. N_f = 100, N_c = 50, 3000 steps.
+Two inits: l0 = 0.5 and l0 = 0.02. MLE on the same data. 20 data seeds.
+Outputs: results/e1.json (per seed l_KF for both inits and l_MLE; mean, sd, bias vs l*).
+results/e1_landscape.png: E[rho] vs l on a log grid 0.01..1 (60 points), averaged over 500
+batches (seed 0), with l*, l_KF and l_MLE marked. results/e1_traj.png: log l vs step, both inits.
+Do NOT assume KF lands on l*. Report what actually happens.
+
+## E2: misspecified regression, 5-D with irrelevant inputs
+x ~ U[0,1]^5, f(x) = sin(2 pi x1) + 2 (x2 - 0.5)^2; x3..x5 irrelevant. No noise; lam frozen at
+1e-6 for ALL methods. N_train = 1000, N_test = 2000, 5 seeds.
+Methods: (a) isotropic, median heuristic; (b) isotropic, KF; (c) ARD, MLE;
+(d) ARD, KF (N_f = 200, N_c = 100, 5000 steps, init all w_d from the median heuristic).
+Metric: relative test RMSE = RMSE / std(f on test set).
+Outputs: results/e2.json (mean and sd test RMSE per method; learned w_1..w_5 for ARD methods),
+results/e2_weights.png (learned w_d, KF vs MLE, log scale), results/e2_rmse.png.
+
+## Stretch (only if I ask)
+E3: reproduce Sec. 5 (Green's function kernel of -(b u')', log b as a Fourier series, recover the
+conductivity). Non-parametric flow (Sec. 6) on the Swiss roll.
+
+## Report format after each experiment
+A short table of numbers read from the json, then 2-3 sentences on what they show and anything
+surprising. No claims beyond the numbers.
