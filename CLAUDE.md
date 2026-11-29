@@ -68,14 +68,21 @@ scripts/ ; runs/ (gitignored) ; results/ (json + png, committed) ; README.md
    standard errors of 0.5 and KS test against Beta(25, 25) with p > 0.01. Marked @pytest.mark.slow
    (deselected by default; run with `pytest -m slow`).
 
-## E1: well-specified lengthscale recovery (1-D)
-x ~ U[0,1], N = 400, y ~ GP(0, Gaussian kernel, l* = 0.1, s2 = 1) + noise variance 1e-4.
+## E1: KF vs MLE on GP data (1-D, well-specified)
+Under the true kernel rho ~ Beta((N_f-N_c)/2, N_c/2) with mean exactly 1/2 (test 7), so KF is not
+expected to recover l* on GP draws; E1 compares KF and MLE rather than testing recovery.
+Each data seed: x ~ U[0,1] at 1400 points, y ~ GP(0, Gaussian kernel, l* = 0.1, s2 = 1) + noise
+variance 1e-4 (sampled jointly); first 400 points train, last 1000 are held out.
 KF: isotropic, lam frozen at 1e-4, learn log l only. N_f = 100, N_c = 50, 3000 steps.
-Two inits: l0 = 0.5 and l0 = 0.02. MLE on the same data. 20 data seeds.
-Outputs: results/e1.json (per seed l_KF for both inits and l_MLE; mean, sd, bias vs l*).
+Two inits: l0 = 0.5 and l0 = 0.02. MLE on the same training data. 20 data seeds.
+For l*, l_MLE and l_KF (both inits): relative held-out RMSE (RMSE / std of held-out y) of the
+kriging mean on all 400 training points.
+Outputs: results/e1.json (per seed l_KF for both inits, l_MLE, which side of l* each KF run ends
+on, and held-out RMSE per method; mean, sd, bias vs l*).
 results/e1_landscape.png: E[rho] vs l on a log grid 0.01..1 (60 points), averaged over 500
-batches (seed 0), with l*, l_KF and l_MLE marked. results/e1_traj.png: log l vs step, both inits.
-Do NOT assume KF lands on l*. Report what actually happens.
+batches (seed 0), with l*, l_KF and l_MLE marked and a horizontal line at rho = 1/2.
+results/e1_traj.png: log l vs step, both inits.
+Report what actually happens.
 
 ## E2: misspecified regression, 5-D with irrelevant inputs
 x ~ U[0,1]^5, f(x) = sin(2 pi x1) + 2 (x2 - 0.5)^2; x3..x5 irrelevant. No noise; lam frozen at
