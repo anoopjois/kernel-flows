@@ -69,12 +69,21 @@ def kernel_flow(
     run_dir: str | Path | None = None,
     log_every: int = 10,
     config: dict | None = None,
+    batches_per_step: int = 1,
+    lr_schedule: str = "constant",
+    lr_min: float = 1e-4,
 ) -> dict:
     """Run Algorithm 1. Returns dict with theta_final, theta_hist (n_steps+1, p), rho_hist (n_steps,).
 
-    rho_hist[t] is rho on the batch drawn at step t, evaluated at theta before the update.
+    rho_hist[t] is rho on the batch drawn at step t (mean over the batches if batches_per_step > 1),
+    evaluated at theta before the update.
+    batches_per_step > 1: average rho and its gradient over that many fresh (s_f, s_c) draws per step.
+    lr_schedule "cosine": lr_t = lr_min + (lr - lr_min) (1 + cos(pi t / (n_steps - 1))) / 2, t = 0..n_steps-1.
+    Defaults reproduce the original single-batch, constant-lr algorithm exactly.
     If run_dir is given, writes run_dir/metrics.csv (every `log_every` steps) and run_dir/config.json.
     """
+    if lr_schedule not in ("constant", "cosine"):
+        raise ValueError(f"unknown lr_schedule {lr_schedule!r}")
     X = np.asarray(X, dtype=np.float64)
     y = np.asarray(y, dtype=np.float64)
     N = X.shape[0]
@@ -89,8 +98,19 @@ def kernel_flow(
     rho_hist = np.empty(n_steps)
 
     for t in range(n_steps):
-        s_f, c = sample_batch(rng, N, N_f, N_c)
-        r, g = rho_and_grad(X, y, theta, spec, s_f, c)
+        if lr_schedule == "cosine":
+            frac = t / (n_steps - 1) if n_steps > 1 else 1.0
+            optimizer.lr = lr_min + 0.5 * (lr - lr_min) * (1.0 + np.cos(np.pi * frac))
+        if batches_per_step == 1:
+            s_f, c = sample_batch(rng, N, N_f, N_c)
+            r, g = rho_and_grad(X, y, theta, spec, s_f, c)
+        else:
+            r, g = 0.0, np.zeros_like(theta)
+            for _ in range(batches_per_step):
+                s_f, c = sample_batch(rng, N, N_f, N_c)
+                rb, gb = rho_and_grad(X, y, theta, spec, s_f, c)
+                r += rb / batches_per_step
+                g += gb / batches_per_step
         rho_hist[t] = r
         theta = optimizer.step(theta, g)
         theta_hist[t + 1] = theta
@@ -109,6 +129,8 @@ def kernel_flow(
         cfg = {
             "N": N, "N_f": N_f, "N_c": N_c, "n_steps": n_steps, "opt": opt, "lr": lr, "seed": seed,
             "log_every": log_every, "theta0": [float(v) for v in np.atleast_1d(theta0)],
+            "batches_per_step": batches_per_step, "lr_schedule": lr_schedule,
+            "lr_min": lr_min if lr_schedule == "cosine" else None,
             "spec": {"d": spec.d, "isotropic": spec.isotropic, "learn_lam": spec.learn_lam, "lam": spec.lam},
         }
         if config:

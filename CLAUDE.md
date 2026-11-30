@@ -109,6 +109,11 @@ Metric: relative test RMSE = RMSE / std(f on test set).
 Addition: ARD-KF also from inits 10x and 0.1x the median-heuristic w (all w_d). For each init report
 final w_1..w_5, test RMSE, and mean rho over 500 fresh batches (N_f = 200, N_c = 100) at the final
 theta, to see whether different inits reach different minima. (b) uses the same KF settings as (d).
+E2 diagnostics (experiments/e2_diagnostics.py; new keys in results/e2.json, never overwriting):
+a. ARD KF started at each seed's MLE theta, (d) settings: w, mean rho over 500 batches and test
+   RMSE at steps 0, 1000, 5000 (and the final estimate).
+b. Variance-reduced ARD KF: rho gradient averaged over 20 fresh batches per step, Adam lr 1e-2 with
+   cosine decay to 1e-4, 3000 steps, from the median, x10 and x0.1 inits. Final w, mean rho, test RMSE.
 Outputs: results/e2.json (mean and sd test RMSE per method; learned w_1..w_5 for ARD methods),
 results/e2_weights.png (learned w_d, KF vs MLE, log scale), results/e2_rmse.png.
 
