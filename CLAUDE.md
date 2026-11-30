@@ -93,6 +93,9 @@ stuck". Same data seeds, flow seeds and KF settings as E1.
 2. KF initialised at l0 = l* = 0.1, 20 seeds: final l mean, sd, above/below counts.
 3. "Global KF": per seed, KF initialised at that seed's landscape argmin (the grid value). Final l
    and held-out RMSE next to MLE.
+4. (experiments/e1_rmse_metrics.py) Per-seed held-out RMSE ratio KF/MLE for "KF from l*" and
+   "global KF" (median, IQR, count > 1), and for every method the excess error
+   sqrt(RMSE^2 - noise_var / var(y_test)) (RMSE relative; null and counted if negative, never clamped).
 All saved under new keys in results/e1.json; existing keys are never overwritten.
 
 ## E2: misspecified regression, 5-D with irrelevant inputs
