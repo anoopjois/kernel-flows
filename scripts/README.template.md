@@ -127,12 +127,19 @@ Findings:
   the VR runs end with ρ <<e2_vr_rho_lo>>–<<e2_vr_rho_hi>> and RMSE <<e2_vr_rmse_lo>>–<<e2_vr_rmse_hi>>, and their last iterates agree with the
   final estimates (max relative difference in RMSE <<e2_vr_lastdiff>>), so these are local minima, not gradient noise.
 - Multi-start finds still lower ρ, down to <<e2_ms_rho_min>>: <<e2_ms_nbelow>> of <<e2_ms_ntot>> restarts reach ρ < <<e2_ms_thr>>, and the
-  lowest-ρ restart per seed has ρ <<e2_ms_sel_rho>>. Selecting by ρ gives test RMSE <<e2_ms_sel_rmse>>, better than
-  KF from the three standard inits but <<e2_ms_ratio_lo>>–<<e2_ms_ratio_hi>>× MLE's per seed. Their median weights suppress the
-  irrelevant weights but also shrink w₂ (median <<e2_ms_w2>>, against <<e2_mle_w2>> for MLE).
+  lowest-ρ restart per seed has ρ <<e2_ms_sel_rho>>. Selecting by ρ gives median test RMSE <<e2_ms_sel_rmse_med>>, better than
+  KF from the three standard inits but a median <<e2_ms_ratio_med>>× MLE's per seed (range <<e2_ms_ratio_lo>>–<<e2_ms_ratio_hi>>×).
+  These restarts suppress the irrelevant inputs and give x₂ a long lengthscale rather than dropping it:
+  l₂ is <<e2_ms_l2_med>>× MLE's (median; range <<e2_ms_l2_lo>>–<<e2_ms_l2_hi>>×), yet setting w₂ to <<e2_ms_w2off>> raises their test RMSE
+  by a factor of <<e2_ms_off_lo>>–<<e2_ms_off_hi>> (median <<e2_ms_off_med>>). A long lengthscale on x₂ amounts to a near-polynomial fit
+  of the quadratic term.
 - Across restarts ρ is a weak guide to test error: per-seed Spearman correlation between mean ρ and test
   RMSE ranges from <<e2_ms_sp_lo>> to <<e2_ms_sp_hi>> (median <<e2_ms_sp_med>>), and the lowest-ρ restart is the lowest-RMSE
   restart in <<e2_ms_sel_oracle>> of <<e2_nseeds>> seeds. The best restart by test RMSE (an oracle) reaches <<e2_ms_oracle_rmse>>.
+- In both E1 and E2, ρ's minimisers mostly use longer lengthscales than MLE's. In E1 the per-seed ρ argmin
+  exceeds that seed's l_MLE in <<e1_arg_gt_mle>> of <<e1_nseeds>> seeds (median ratio <<e1_arg_mle_med>>, range <<e1_arg_mle_lo>>–<<e1_arg_mle_hi>>). In E2 the
+  lowest-ρ restart's l_d / l_d(MLE) exceeds 1 in <<e2_l1_n>> of <<e2_nseeds>> seeds for x₁ (median <<e2_l1_med>>, range <<e2_l1_lo>>–<<e2_l1_hi>>) and in
+  <<e2_l2_n>> of <<e2_nseeds>> for x₂ (median <<e2_ms_l2_med>>).
 
 ## 5. Limitations
 

@@ -133,7 +133,7 @@ measured at the final θ on the same 500 batches (N_f = 200, N_c = 100) for ever
 | ARD KF, VR, init median | 0.0283 ± 0.0032 | 0.229 ± 0.0036 | 34.2, 15.6, 3.25, 3.45, 0.129 |
 | ARD KF, VR, init 10× median | 0.0203 ± 0.0094 | 0.211 ± 0.023 | 34, 15.7, 0.114, 3.43, 3.19 |
 | ARD KF, VR, init 0.1× median | 0.0921 ± 0.0012 | 0.175 ± 0.0012 | 0.0502, 0.0023, 1.34e-4, 1.26e-4, 1.3e-4 |
-| multi-start KF (select by ρ, 20 restarts) | 0.0014 ± 0.0018 | 0.0618 ± 0.042 | 1.42, 0.0329, 1.05e-6, 1.01e-6, 1.1e-6 |
+| multi-start KF (select by ρ, 20 restarts) | median 7.39e-4; 12× MLE (range 1.5–79×) | 0.0618 ± 0.042 | 1.42, 0.0329, 1.05e-6, 1.01e-6, 1.1e-6 |
 
 ![E2 learned weights](results/e2_weights.png)
 ![E2 test RMSE](results/e2_rmse.png)
@@ -148,12 +148,19 @@ Findings:
   the VR runs end with ρ 0.175–0.229 and RMSE 0.0203–0.0921, and their last iterates agree with the
   final estimates (max relative difference in RMSE 0.0035), so these are local minima, not gradient noise.
 - Multi-start finds still lower ρ, down to 0.0296: 9 of 100 restarts reach ρ < 0.1, and the
-  lowest-ρ restart per seed has ρ 0.0618 ± 0.042. Selecting by ρ gives test RMSE 0.0014 ± 0.0018, better than
-  KF from the three standard inits but 1.5–79× MLE's per seed. Their median weights suppress the
-  irrelevant weights but also shrink w₂ (median 0.0329, against 4.63 for MLE).
+  lowest-ρ restart per seed has ρ 0.0618 ± 0.042. Selecting by ρ gives median test RMSE 7.39e-4, better than
+  KF from the three standard inits but a median 12× MLE's per seed (range 1.5–79×).
+  These restarts suppress the irrelevant inputs and give x₂ a long lengthscale rather than dropping it:
+  l₂ is 12× MLE's (median; range 1.5–30×), yet setting w₂ to 1e-12 raises their test RMSE
+  by a factor of 47–940 (median 280). A long lengthscale on x₂ amounts to a near-polynomial fit
+  of the quadratic term.
 - Across restarts ρ is a weak guide to test error: per-seed Spearman correlation between mean ρ and test
   RMSE ranges from -0.44 to 0.43 (median 0.24), and the lowest-ρ restart is the lowest-RMSE
   restart in 0 of 5 seeds. The best restart by test RMSE (an oracle) reaches 2.99e-4 ± 2.1e-4.
+- In both E1 and E2, ρ's minimisers mostly use longer lengthscales than MLE's. In E1 the per-seed ρ argmin
+  exceeds that seed's l_MLE in 17 of 20 seeds (median ratio 1.49, range 0.068–3.7). In E2 the
+  lowest-ρ restart's l_d / l_d(MLE) exceeds 1 in 5 of 5 seeds for x₁ (median 2.6, range 1.3–3.4) and in
+  5 of 5 for x₂ (median 12).
 
 ## 5. Limitations
 

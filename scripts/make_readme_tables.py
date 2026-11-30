@@ -22,7 +22,7 @@ def fmt(x, sig=3):
     x = float(x)
     if x == 0:
         return "0"
-    if abs(x) >= 1e3:  # 1,900 rather than 1.9e3
+    if abs(x) >= 10 ** sig:  # 940 / 1,900 rather than 9.4e2 / 1.9e3
         return f"{round(x, sig - 1 - int(np.floor(np.log10(abs(x))))):,.0f}"
     s = f"{x:.{sig - 1}e}" if abs(x) < 1e-3 else f"{x:.{sig}g}"
     if "e" in s:
@@ -91,6 +91,8 @@ def e1_values(e1):
     table = head + "\n".join("| " + " | ".join(r) + " |" for r in rows)
 
     la = e1["landscape_all"]
+    l_mle = {r["data_seed"]: r["l_MLE"] for r in ps}
+    arg_mle = [x["argmin_l"] / l_mle[x["data_seed"]] for x in la["per_seed"]]
     r_l = rm["KF_init_l_star"]["rel_err_f"]
     r_g = rm["KF_global"]["rel_err_f"]
     return {
@@ -111,6 +113,8 @@ def e1_values(e1):
         "e1_lstarkf_ratio": f"{fmt(r_l['median'])}, worse in {r_l['n_greater_than_1']}/{r_l['n']}",
         "e1_glob_ratio": f"{fmt(r_g['median'])}, worse in {r_g['n_greater_than_1']}/{r_g['n']}",
         "e1_seed": c["seed"],
+        "e1_arg_gt_mle": int(sum(x > 1 for x in arg_mle)), "e1_arg_mle_med": fmt(np.median(arg_mle)),
+        "e1_arg_mle_lo": fmt(min(arg_mle), 2), "e1_arg_mle_hi": fmt(max(arg_mle), 2),
     }
 
 
@@ -141,8 +145,14 @@ def e2_values(e2):
     for k in std:
         rows.append(row(f"ARD KF, VR, init {init_name(k)}", vr[k]["summary"]["final"]))
     ms = e2["multistart"]
-    rows.append(row(f"multi-start KF (select by ρ, {ms['config']['n_restarts']} restarts)",
-                    ms["summary"]["select_by_rho"]))
+    mc = e2["multistart_checks"]
+    lr = mc["lengthscale_ratio_kf_over_mle"]
+    assert lr["all_greater_than_1_both_d"]  # condition for the E1+E2 lengthscale finding
+    sel = ms["summary"]["select_by_rho"]
+    rr = mc["select_by_rho_ratio_to_mle"]
+    rows.append((f"multi-start KF (select by ρ, {ms['config']['n_restarts']} restarts)",
+                 f"median {fmt(mc['select_by_rho_rel_rmse']['median'])}; {fmt(rr['median'], 2)}× MLE "
+                 f"(range {fmt(rr['min'], 2)}–{fmt(rr['max'], 2)}×)", pm(sel["mean_rho"]), wcell(sel)))
     head = "| method | test RMSE | mean ρ | median w₁, …, w₅ |\n|---|---|---|---|\n"
     table = head + "\n".join("| " + " | ".join(r) + " |" for r in rows)
 
@@ -184,11 +194,17 @@ def e2_values(e2):
         "e2_ms_nbelow": ms["summary"]["n_rho_below_threshold_total"], "e2_ms_ntot": ms["summary"]["n_restarts_total"],
         "e2_ms_thr": fmt(ms["config"]["rho_threshold"]),
         "e2_ms_sel_rho": pm(ms["summary"]["select_by_rho"]["mean_rho"]),
-        "e2_ms_sel_rmse": pm(ms["summary"]["select_by_rho"]["rel_rmse"]),
-        "e2_ms_ratio_lo": fmt(min(ms["summary"]["select_by_rho_ratio_to_mle"]), 2),
-        "e2_ms_ratio_hi": fmt(max(ms["summary"]["select_by_rho_ratio_to_mle"]), 2),
-        "e2_mle_w2": fmt(s["ard_MLE"]["w"]["median"][1]),
-        "e2_ms_w2": fmt(ms["summary"]["select_by_rho"]["w"]["median"][1]),
+        "e2_ms_sel_rmse_med": fmt(mc["select_by_rho_rel_rmse"]["median"]),
+        "e2_ms_ratio_med": fmt(rr["median"], 2),
+        "e2_ms_ratio_lo": fmt(rr["min"], 2), "e2_ms_ratio_hi": fmt(rr["max"], 2),
+        "e2_ms_w2off": fmt(mc["config"]["w2_off"]),
+        "e2_ms_off_lo": fmt(mc["w2_off"]["increase_factor"]["min"], 2),
+        "e2_ms_off_hi": fmt(mc["w2_off"]["increase_factor"]["max"], 2),
+        "e2_ms_off_med": fmt(mc["w2_off"]["increase_factor"]["median"], 2),
+        "e2_ms_l2_med": fmt(lr["d2"]["median"], 2), "e2_ms_l2_lo": fmt(lr["d2"]["min"], 2),
+        "e2_ms_l2_hi": fmt(lr["d2"]["max"], 2), "e2_l2_n": lr["d2"]["n_greater_than_1"],
+        "e2_l1_med": fmt(lr["d1"]["median"], 2), "e2_l1_lo": fmt(lr["d1"]["min"], 2),
+        "e2_l1_hi": fmt(lr["d1"]["max"], 2), "e2_l1_n": lr["d1"]["n_greater_than_1"],
         "e2_ms_sp_lo": f"{ms['summary']['spearman_r_min']:.2f}", "e2_ms_sp_hi": f"{ms['summary']['spearman_r_max']:.2f}",
         "e2_ms_sp_med": f"{ms['summary']['spearman_r_median']:.2f}",
         "e2_ms_sel_oracle": ms["summary"]["n_select_is_oracle"],
