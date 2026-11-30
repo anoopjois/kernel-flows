@@ -113,7 +113,9 @@ N_train = 1000, N_test = 2000, 5 seeds, λ frozen at 1e-6 for every method. KF u
 N_f = 200, N_c = 100, 5000 Adam steps. ARD KF starts from the median-heuristic w on all
 coordinates, or 10× or 0.1× that. "KF from MLE" starts at each seed's MLE weights with the
 same settings. The variance-reduced (VR) runs average the gradient over 20 fresh batches per
-step with the learning rate cosine-decayed from 0.01 to 1e-4 over 3000 steps. Mean ρ is
+step with the learning rate cosine-decayed from 0.01 to 1e-4 over 3000 steps. Multi-start KF
+runs 20 restarts per seed with the (d) settings, each init drawing log w_d independently per dimension,
+uniform between 0.01× and 100× the median-heuristic w, and keeps the restart with the lowest mean ρ. Mean ρ is
 measured at the final θ on the same 500 batches (N_f = 200, N_c = 100) for every row. Metric:
 `RMSE / std(f_test)`. Means ± sd over seeds; weights are medians over seeds.
 
@@ -131,27 +133,33 @@ measured at the final θ on the same 500 batches (N_f = 200, N_c = 100) for ever
 | ARD KF, VR, init median | 0.0283 ± 0.0032 | 0.229 ± 0.0036 | 34.2, 15.6, 3.25, 3.45, 0.129 |
 | ARD KF, VR, init 10× median | 0.0203 ± 0.0094 | 0.211 ± 0.023 | 34, 15.7, 0.114, 3.43, 3.19 |
 | ARD KF, VR, init 0.1× median | 0.0921 ± 0.0012 | 0.175 ± 0.0012 | 0.0502, 0.0023, 1.34e-4, 1.26e-4, 1.3e-4 |
+| multi-start KF (select by ρ, 20 restarts) | 0.0014 ± 0.0018 | 0.0618 ± 0.042 | 1.42, 0.0329, 1.05e-6, 1.01e-6, 1.1e-6 |
 
 ![E2 learned weights](results/e2_weights.png)
 ![E2 test RMSE](results/e2_rmse.png)
 
 Findings:
 
-- The lowest ρ found (0.0679, KF started at the MLE weights) comes with MLE-level accuracy:
-  test RMSE 9.81e-5 against 8.8e-5 for MLE. It keeps the irrelevant weights near zero
-  (median at most 7.15e-8), though its relevant weights differ from MLE's.
-- From the standard inits ARD KF stalls in local minima with higher ρ (0.171–0.231)
-  and test RMSE 90–1,900× MLE's (per-seed range over the three inits).
-- Variance reduction does not change this: the VR runs end with ρ 0.175–0.229 and RMSE
-  0.0203–0.0921, like the plain runs from the same inits, and their last iterates agree with
-  the final estimates (max relative difference in RMSE 0.0035). The obstacle is local minima of ρ,
-  not gradient noise.
+- KF started at the MLE weights lowers mean ρ from 0.13 to 0.0679 and keeps MLE-level accuracy
+  (test RMSE 9.81e-5 against 8.8e-5), with the irrelevant weights near zero (median at most
+  7.15e-8).
+- From the three standard inits, ARD KF stalls in local minima with higher ρ (0.171–0.231)
+  and test RMSE 90–1,900× MLE's (per-seed range). Variance reduction does not change this:
+  the VR runs end with ρ 0.175–0.229 and RMSE 0.0203–0.0921, and their last iterates agree with the
+  final estimates (max relative difference in RMSE 0.0035), so these are local minima, not gradient noise.
+- Multi-start finds still lower ρ, down to 0.0296: 9 of 100 restarts reach ρ < 0.1, and the
+  lowest-ρ restart per seed has ρ 0.0618 ± 0.042. Selecting by ρ gives test RMSE 0.0014 ± 0.0018, better than
+  KF from the three standard inits but 1.5–79× MLE's per seed. Their median weights suppress the
+  irrelevant weights but also shrink w₂ (median 0.0329, against 4.63 for MLE).
+- Across restarts ρ is a weak guide to test error: per-seed Spearman correlation between mean ρ and test
+  RMSE ranges from -0.44 to 0.43 (median 0.24), and the lowest-ρ restart is the lowest-RMSE
+  restart in 0 of 5 seeds. The best restart by test RMSE (an oracle) reaches 2.99e-4 ± 2.1e-4.
 
 ## 5. Limitations
 
 - E2 uses 5 seeds and a single target function.
-- 0.0679 is the lowest mean ρ found in E2, from one starting point; it is not shown to be the
-  global minimum.
+- 0.0296 is the lowest mean ρ found in E2 (100 multi-start runs plus the runs above); it is not shown
+  to be the global minimum.
 - MLE's irrelevant weights sit at the optimiser's box bound log w = −20
   (15 of 15 irrelevant weights over all seeds), so their exact values are set by the bound.
 - Results reproduce to rounding, not bit-for-bit. `scripts/check_reproducibility.py` reran the E1
@@ -175,6 +183,7 @@ python3 -m venv .venv
 .venv/bin/python experiments/e1_rmse_metrics.py --seed 0
 .venv/bin/python experiments/e2_ard.py --seed 0
 .venv/bin/python experiments/e2_diagnostics.py --seed 0
+caffeinate -i .venv/bin/python experiments/e2_multistart.py --seed 0   # macOS: keep awake
 .venv/bin/python scripts/check_reproducibility.py --seed 0
 .venv/bin/python scripts/make_readme_tables.py
 ```

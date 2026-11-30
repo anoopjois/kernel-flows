@@ -140,6 +140,9 @@ def e2_values(e2):
         rows.append(row(f"ARD KF, init {init_name(k)}", s[k]))
     for k in std:
         rows.append(row(f"ARD KF, VR, init {init_name(k)}", vr[k]["summary"]["final"]))
+    ms = e2["multistart"]
+    rows.append(row(f"multi-start KF (select by ρ, {ms['config']['n_restarts']} restarts)",
+                    ms["summary"]["select_by_rho"]))
     head = "| method | test RMSE | mean ρ | median w₁, …, w₅ |\n|---|---|---|---|\n"
     table = head + "\n".join("| " + " | ".join(r) + " |" for r in rows)
 
@@ -174,6 +177,22 @@ def e2_values(e2):
         "e2_vr_lastdiff": fmt(lastdiff, 2),
         "e2_mle_at_bound": at_bound, "e2_mle_irr_n": irr.size, "log_bound": fmt(LOG_BOUND),
         "e2_seed": c["seed"],
+        "e2_ms_n": ms["config"]["n_restarts"], "e2_ms_lo": fmt(ms["config"]["lo"]),
+        "e2_ms_hi": fmt(ms["config"]["hi"]),
+        "e2_mle_rho": fmt(s["ard_MLE"]["mean_rho"]["mean"]),
+        "e2_ms_rho_min": fmt(min(r["mean_rho"] for sd in ms["per_seed"] for r in sd["restarts"])),
+        "e2_ms_nbelow": ms["summary"]["n_rho_below_threshold_total"], "e2_ms_ntot": ms["summary"]["n_restarts_total"],
+        "e2_ms_thr": fmt(ms["config"]["rho_threshold"]),
+        "e2_ms_sel_rho": pm(ms["summary"]["select_by_rho"]["mean_rho"]),
+        "e2_ms_sel_rmse": pm(ms["summary"]["select_by_rho"]["rel_rmse"]),
+        "e2_ms_ratio_lo": fmt(min(ms["summary"]["select_by_rho_ratio_to_mle"]), 2),
+        "e2_ms_ratio_hi": fmt(max(ms["summary"]["select_by_rho_ratio_to_mle"]), 2),
+        "e2_mle_w2": fmt(s["ard_MLE"]["w"]["median"][1]),
+        "e2_ms_w2": fmt(ms["summary"]["select_by_rho"]["w"]["median"][1]),
+        "e2_ms_sp_lo": f"{ms['summary']['spearman_r_min']:.2f}", "e2_ms_sp_hi": f"{ms['summary']['spearman_r_max']:.2f}",
+        "e2_ms_sp_med": f"{ms['summary']['spearman_r_median']:.2f}",
+        "e2_ms_sel_oracle": ms["summary"]["n_select_is_oracle"],
+        "e2_ms_oracle_rmse": pm(ms["summary"]["oracle_rmse"]["rel_rmse"]),
     }
 
 

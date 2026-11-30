@@ -114,6 +114,12 @@ a. ARD KF started at each seed's MLE theta, (d) settings: w, mean rho over 500 b
    RMSE at steps 0, 1000, 5000 (and the final estimate).
 b. Variance-reduced ARD KF: rho gradient averaged over 20 fresh batches per step, Adam lr 1e-2 with
    cosine decay to 1e-4, 3000 steps, from the median, x10 and x0.1 inits. Final w, mean rho, test RMSE.
+E2 multi-start (experiments/e2_multistart.py; new key in results/e2.json, never overwriting): per seed,
+20 ARD-KF restarts, (d) settings, each init log w_d drawn independently per dimension, uniform in
+[log(0.01 w_med), log(100 w_med)]. Per restart: final w, mean rho over the same 500 batches, test RMSE.
+Per seed: the restart with lowest mean rho (its RMSE and w), the restart with lowest test RMSE (oracle),
+how many restarts reach mean rho < 0.1, and the Spearman correlation of mean rho and test RMSE across
+restarts. README E2 table gets a "multi-start KF (select by rho)" row.
 Outputs: results/e2.json (mean and sd test RMSE per method; learned w_1..w_5 for ARD methods),
 results/e2_weights.png (learned w_d, KF vs MLE, log scale), results/e2_rmse.png.
 

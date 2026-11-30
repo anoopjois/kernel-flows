@@ -106,7 +106,9 @@ N_train = <<e2_Ntr>>, N_test = <<e2_Nte>>, <<e2_nseeds>> seeds, λ frozen at <<e
 N_f = <<e2_Nf>>, N_c = <<e2_Nc>>, <<e2_steps>> Adam steps. ARD KF starts from the median-heuristic w on all
 coordinates, or <<e2_m_hi>>× or <<e2_m_lo>>× that. "KF from MLE" starts at each seed's MLE weights with the
 same settings. The variance-reduced (VR) runs average the gradient over <<e2_vr_bps>> fresh batches per
-step with the learning rate cosine-decayed from <<e2_vr_lr>> to <<e2_vr_lrmin>> over <<e2_vr_steps>> steps. Mean ρ is
+step with the learning rate cosine-decayed from <<e2_vr_lr>> to <<e2_vr_lrmin>> over <<e2_vr_steps>> steps. Multi-start KF
+runs <<e2_ms_n>> restarts per seed with the (d) settings, each init drawing log w_d independently per dimension,
+uniform between <<e2_ms_lo>>× and <<e2_ms_hi>>× the median-heuristic w, and keeps the restart with the lowest mean ρ. Mean ρ is
 measured at the final θ on the same <<e2_rhob>> batches (N_f = <<e2_Nf>>, N_c = <<e2_Nc>>) for every row. Metric:
 `RMSE / std(f_test)`. Means ± sd over seeds; weights are medians over seeds.
 
@@ -117,21 +119,26 @@ measured at the final θ on the same <<e2_rhob>> batches (N_f = <<e2_Nf>>, N_c =
 
 Findings:
 
-- The lowest ρ found (<<e2_fm_rho>>, KF started at the MLE weights) comes with MLE-level accuracy:
-  test RMSE <<e2_fm_rmse>> against <<e2_mle_rmse>> for MLE. It keeps the irrelevant weights near zero
-  (median at most <<e2_fm_wirr_max>>), though its relevant weights differ from MLE's.
-- From the standard inits ARD KF stalls in local minima with higher ρ (<<e2_std_rho_lo>>–<<e2_std_rho_hi>>)
-  and test RMSE <<e2_std_ratio_lo>>–<<e2_std_ratio_hi>>× MLE's (per-seed range over the three inits).
-- Variance reduction does not change this: the VR runs end with ρ <<e2_vr_rho_lo>>–<<e2_vr_rho_hi>> and RMSE
-  <<e2_vr_rmse_lo>>–<<e2_vr_rmse_hi>>, like the plain runs from the same inits, and their last iterates agree with
-  the final estimates (max relative difference in RMSE <<e2_vr_lastdiff>>). The obstacle is local minima of ρ,
-  not gradient noise.
+- KF started at the MLE weights lowers mean ρ from <<e2_mle_rho>> to <<e2_fm_rho>> and keeps MLE-level accuracy
+  (test RMSE <<e2_fm_rmse>> against <<e2_mle_rmse>>), with the irrelevant weights near zero (median at most
+  <<e2_fm_wirr_max>>).
+- From the three standard inits, ARD KF stalls in local minima with higher ρ (<<e2_std_rho_lo>>–<<e2_std_rho_hi>>)
+  and test RMSE <<e2_std_ratio_lo>>–<<e2_std_ratio_hi>>× MLE's (per-seed range). Variance reduction does not change this:
+  the VR runs end with ρ <<e2_vr_rho_lo>>–<<e2_vr_rho_hi>> and RMSE <<e2_vr_rmse_lo>>–<<e2_vr_rmse_hi>>, and their last iterates agree with the
+  final estimates (max relative difference in RMSE <<e2_vr_lastdiff>>), so these are local minima, not gradient noise.
+- Multi-start finds still lower ρ, down to <<e2_ms_rho_min>>: <<e2_ms_nbelow>> of <<e2_ms_ntot>> restarts reach ρ < <<e2_ms_thr>>, and the
+  lowest-ρ restart per seed has ρ <<e2_ms_sel_rho>>. Selecting by ρ gives test RMSE <<e2_ms_sel_rmse>>, better than
+  KF from the three standard inits but <<e2_ms_ratio_lo>>–<<e2_ms_ratio_hi>>× MLE's per seed. Their median weights suppress the
+  irrelevant weights but also shrink w₂ (median <<e2_ms_w2>>, against <<e2_mle_w2>> for MLE).
+- Across restarts ρ is a weak guide to test error: per-seed Spearman correlation between mean ρ and test
+  RMSE ranges from <<e2_ms_sp_lo>> to <<e2_ms_sp_hi>> (median <<e2_ms_sp_med>>), and the lowest-ρ restart is the lowest-RMSE
+  restart in <<e2_ms_sel_oracle>> of <<e2_nseeds>> seeds. The best restart by test RMSE (an oracle) reaches <<e2_ms_oracle_rmse>>.
 
 ## 5. Limitations
 
 - E2 uses <<e2_nseeds>> seeds and a single target function.
-- <<e2_fm_rho>> is the lowest mean ρ found in E2, from one starting point; it is not shown to be the
-  global minimum.
+- <<e2_ms_rho_min>> is the lowest mean ρ found in E2 (<<e2_ms_ntot>> multi-start runs plus the runs above); it is not shown
+  to be the global minimum.
 - MLE's irrelevant weights sit at the optimiser's box bound log w = −<<log_bound>>
   (<<e2_mle_at_bound>> of <<e2_mle_irr_n>> irrelevant weights over all seeds), so their exact values are set by the bound.
 - Results reproduce to rounding, not bit-for-bit. `scripts/check_reproducibility.py` reran the E1
@@ -155,6 +162,7 @@ python3 -m venv .venv
 .venv/bin/python experiments/e1_rmse_metrics.py --seed <<e1_seed>>
 .venv/bin/python experiments/e2_ard.py --seed <<e2_seed>>
 .venv/bin/python experiments/e2_diagnostics.py --seed <<e2_seed>>
+caffeinate -i .venv/bin/python experiments/e2_multistart.py --seed <<e2_seed>>   # macOS: keep awake
 .venv/bin/python scripts/check_reproducibility.py --seed <<e1_seed>>
 .venv/bin/python scripts/make_readme_tables.py
 ```
