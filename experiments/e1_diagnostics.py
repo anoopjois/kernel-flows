@@ -25,12 +25,9 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 
-from e1_lengthscale import (C_GRID, C_KF, C_MLE, C_REF, C_TEXT, L_STAR, LAM, N_C, N_F, N_TOTAL,  # noqa: E402
-                            N_TRAIN, NOISE, S2, stats, style)
-from kf.data import sample_gp_1d  # noqa: E402
+from e1_lengthscale import C_REF, C_TEXT, L_STAR, LAM, N_C, N_F, N_TRAIN, errors, load_seed, stats, style  # noqa: E402
 from kf.flow import kernel_flow  # noqa: E402
 from kf.kernels import KernelSpec, lengthscale_to_w, w_to_lengthscale  # noqa: E402
-from kf.predict import predict, relative_rmse  # noqa: E402
 from kf.rho import rho, sample_batch  # noqa: E402
 
 NEW_KEYS = ("diagnostics_config", "landscape_all", "kf_init_l_star", "kf_global")
@@ -39,13 +36,8 @@ NEW_KEYS = ("diagnostics_config", "landscape_all", "kf_init_l_star", "kf_global"
 def run_seed(job):
     ds, a = job["data_seed"], job["args"]
     spec = KernelSpec(d=1, isotropic=True, lam=LAM)
-    X, y = sample_gp_1d(np.random.default_rng(ds), N_TOTAL, L_STAR, S2, NOISE)
-    Xtr, ytr, Xte, yte = X[:N_TRAIN], y[:N_TRAIN], X[N_TRAIN:], y[N_TRAIN:]
-
-    def rmse(l):
-        return relative_rmse(predict(Xtr, ytr, Xte, lengthscale_to_w(l), LAM), yte)
-
-    out = {"data_seed": ds, "rmse_l_star_check": rmse(L_STAR)}
+    Xtr, ytr, Xte, yte, fte = load_seed(ds)
+    out = {"data_seed": ds, "rmse_l_star_check": errors(Xtr, ytr, Xte, yte, fte, L_STAR)[0]}
 
     grid = np.geomspace(a["grid_min"], a["grid_max"], a["grid_n"])
     brng = np.random.default_rng(ds + 500)
@@ -65,7 +57,7 @@ def run_seed(job):
                           config={"data_seed": ds, "l0": l0, "diagnostic": key})
         l_kf = float(w_to_lengthscale(np.exp(res["theta_final"][0])))
         out[key] = {"l0": l0, "l_KF": l_kf, "side_of_l_star": "above" if l_kf > L_STAR else "below",
-                    "rel_rmse": rmse(l_kf),
+                    **dict(zip(("rel_rmse", "rel_err_f"), errors(Xtr, ytr, Xte, yte, fte, l_kf))),
                     "traj_l": w_to_lengthscale(np.exp(res["theta_hist"][::10, 0])).tolist()}
     return out
 
@@ -137,15 +129,18 @@ def main():
         sides = [x["side_of_l_star"] for x in per]
         blk = {"per_seed": per, "l_KF": stats(ls, L_STAR),
                "side_counts": {"above": sides.count("above"), "below": sides.count("below")},
-               "rel_rmse": stats([x["rel_rmse"] for x in per])}
+               "rel_rmse": stats([x["rel_rmse"] for x in per]),
+               "rel_err_f": stats([x["rel_err_f"] for x in per])}
         return blk
 
     kf_global = kf_block("init_argmin")
     kf_global["rel_rmse_MLE_same_seeds"] = stats([by_seed[r["data_seed"]]["rel_rmse"]["MLE"] for r in rows])
+    kf_global["rel_err_f_MLE_same_seeds"] = stats([by_seed[r["data_seed"]]["rel_err_f"]["MLE"] for r in rows])
     kf_global["l_MLE_same_seeds"] = stats([by_seed[r["data_seed"]]["l_MLE"] for r in rows], L_STAR)
     for x in kf_global["per_seed"]:
         x["l_MLE"] = by_seed[x["data_seed"]]["l_MLE"]
         x["rel_rmse_MLE"] = by_seed[x["data_seed"]]["rel_rmse"]["MLE"]
+        x["rel_err_f_MLE"] = by_seed[x["data_seed"]]["rel_err_f"]["MLE"]
     kf_global["n_rel_rmse_worse_than_MLE"] = int(sum(x["rel_rmse"] > x["rel_rmse_MLE"] for x in kf_global["per_seed"]))
     kf_global["max_rel_move_from_init"] = float(max(abs(x["l_KF"] - x["l0"]) / x["l0"] for x in kf_global["per_seed"]))
 

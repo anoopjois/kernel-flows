@@ -71,12 +71,15 @@ scripts/ ; runs/ (gitignored) ; results/ (json + png, committed) ; README.md
 ## E1: KF vs MLE on GP data (1-D, well-specified)
 Under the true kernel rho ~ Beta((N_f-N_c)/2, N_c/2) with mean exactly 1/2 (test 7), so KF is not
 expected to recover l* on GP draws; E1 compares KF and MLE rather than testing recovery.
-Each data seed: x ~ U[0,1] at 1400 points, y ~ GP(0, Gaussian kernel, l* = 0.1, s2 = 1) + noise
-variance 1e-4 (sampled jointly); first 400 points train, last 1000 are held out.
+Each data seed: x ~ U[0,1] at 1400 points, f ~ N(0, K* + 1e-10 I) with K* the Gaussian kernel
+(l* = 0.1, s2 = 1), y = f + eps, eps ~ N(0, 1e-4 I); first 400 points train, last 1000 are held out.
+The 1e-10 jitter is added to the noise-free covariance only so its Cholesky succeeds (data
+generation only; never in any fitted model).
 KF: isotropic, lam frozen at 1e-4, learn log l only. N_f = 100, N_c = 50, 3000 steps.
 Two inits: l0 = 0.5 and l0 = 0.02. MLE on the same training data. 20 data seeds.
-For l*, l_MLE and l_KF (both inits): relative held-out RMSE (RMSE / std of held-out y) of the
-kriging mean on all 400 training points.
+For l*, l_MLE and l_KF (both inits), two held-out errors of the kriging mean on all 400 training
+points: raw relative RMSE = RMSE(f_hat - y_test) / std(y_test), and noise-free relative test error
+= RMSE(f_hat - f_test) / std(f_test).
 Outputs: results/e1.json (per seed l_KF for both inits, l_MLE, which side of l* each KF run ends
 on, and held-out RMSE per method; mean, sd, bias vs l*).
 results/e1_landscape.png: E[rho] vs l on a log grid 0.01..1 (60 points), averaged over 500
@@ -93,9 +96,8 @@ stuck". Same data seeds, flow seeds and KF settings as E1.
 2. KF initialised at l0 = l* = 0.1, 20 seeds: final l mean, sd, above/below counts.
 3. "Global KF": per seed, KF initialised at that seed's landscape argmin (the grid value). Final l
    and held-out RMSE next to MLE.
-4. (experiments/e1_rmse_metrics.py) Per-seed held-out RMSE ratio KF/MLE for "KF from l*" and
-   "global KF" (median, IQR, count > 1), and for every method the excess error
-   sqrt(RMSE^2 - noise_var / var(y_test)) (RMSE relative; null and counted if negative, never clamped).
+4. (experiments/e1_rmse_metrics.py) Per-seed ratio KF/MLE of the raw held-out RMSE and of the
+   noise-free test error, for "KF from l*" and "global KF" (median, IQR, count > 1).
 All saved under new keys in results/e1.json; existing keys are never overwritten.
 
 ## E2: misspecified regression, 5-D with irrelevant inputs

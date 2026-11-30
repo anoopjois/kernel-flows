@@ -4,8 +4,11 @@ Per data seed: x ~ U[0,1] at 1400 points, y ~ GP(0, Gaussian, l* = 0.1, s2 = 1) 
 (sampled jointly). First 400 points train, last 1000 are held out.
 KF: isotropic, lam frozen at 1e-4, learn log w only, N_f = 100, N_c = 50, 3000 steps,
 inits l0 = 0.5 and l0 = 0.02. MLE (5 restarts) on the same training data.
-For l*, l_MLE, l_KF(0.5), l_KF(0.02): relative held-out RMSE of the kriging mean on all 400
-training points, RMSE / std(y_test) against the (noisy) held-out y.
+f ~ N(0, K* + 1e-10 I) at all 1400 points (jitter only so the Cholesky succeeds), y = f + eps,
+eps ~ N(0, 1e-4 I).
+For l*, l_MLE, l_KF(0.5), l_KF(0.02), two held-out errors of the kriging mean on all 400 training
+points: rel_rmse = RMSE(f_hat - y_test) / std(y_test) (raw, noisy targets) and
+rel_err_f = RMSE(f_hat - f_test) / std(f_test) (noise-free).
 
 Writes results/e1.json, results/e1_landscape.png, results/e1_traj.png; per-run logs in runs/e1/.
 """
@@ -19,7 +22,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 
-from kf.data import sample_gp_1d  # noqa: E402
+from kf.data import sample_gp_1d_f_and_y  # noqa: E402
 from kf.flow import kernel_flow  # noqa: E402
 from kf.kernels import KernelSpec, lengthscale_to_w, w_to_lengthscale  # noqa: E402
 from kf.mle import fit_mle  # noqa: E402
@@ -27,6 +30,7 @@ from kf.predict import predict, relative_rmse  # noqa: E402
 from kf.rho import rho, sample_batch  # noqa: E402
 
 L_STAR, S2, NOISE, LAM = 0.1, 1.0, 1e-4, 1e-4
+JITTER = 1e-10  # added to the noise-free covariance only so its Cholesky succeeds
 N_TOTAL, N_TRAIN = 1400, 400
 N_F, N_C = 100, 50
 INITS = (0.5, 0.02)
@@ -37,6 +41,18 @@ C_MLE = "#00b894"
 C_REF = "#555555"
 C_TEXT = "#333333"
 C_GRID = "#e6e6e6"
+
+
+def load_seed(ds):
+    """(Xtr, ytr, Xte, yte, fte) for data seed ds."""
+    X, f, y = sample_gp_1d_f_and_y(np.random.default_rng(ds), N_TOTAL, L_STAR, S2, NOISE, JITTER)
+    return X[:N_TRAIN], y[:N_TRAIN], X[N_TRAIN:], y[N_TRAIN:], f[N_TRAIN:]
+
+
+def errors(Xtr, ytr, Xte, yte, fte, l):
+    """(rel_rmse vs noisy y_test, rel_err_f vs noise-free f_test) of the kriging mean with lengthscale l."""
+    fh = predict(Xtr, ytr, Xte, lengthscale_to_w(l), LAM)
+    return relative_rmse(fh, yte), relative_rmse(fh, fte)
 
 
 def stats(v, ref=None):
@@ -76,17 +92,18 @@ def main():
     config = vars(a) | {"l_star": L_STAR, "s2": S2, "noise_var": NOISE, "lam": LAM, "N_total": N_TOTAL,
                         "N_train": N_TRAIN, "N_test": N_TOTAL - N_TRAIN, "N_f": N_F, "N_c": N_C,
                         "inits": list(INITS), "flow_seed": "1000 + data_seed", "mle_restarts": 5,
-                        "rmse_target": "noisy held-out y, relative to std(y_test)"}
+                        "jitter_f_cholesky": JITTER,
+                        "rel_rmse": "RMSE(f_hat - y_test) / std(y_test), noisy held-out y",
+                        "rel_err_f": "RMSE(f_hat - f_test) / std(f_test), noise-free held-out f"}
     (runs / "config.json").write_text(json.dumps(config, indent=2))
 
     per_seed, traj, data0 = [], {l0: [] for l0 in INITS}, None
     for k in range(a.n_seeds):
         ds = a.seed + k
-        X, y = sample_gp_1d(np.random.default_rng(ds), N_TOTAL, L_STAR, S2, NOISE)
-        Xtr, ytr, Xte, yte = X[:N_TRAIN], y[:N_TRAIN], X[N_TRAIN:], y[N_TRAIN:]
+        Xtr, ytr, Xte, yte, fte = load_seed(ds)
         if k == 0:
             data0 = (Xtr, ytr)
-        rec = {"data_seed": ds, "l_KF": {}, "side_of_l_star": {}, "rel_rmse": {}}
+        rec = {"data_seed": ds, "l_KF": {}, "side_of_l_star": {}, "rel_rmse": {}, "rel_err_f": {}}
         for l0 in INITS:
             res = kernel_flow(Xtr, ytr, spec, spec.pack(lengthscale_to_w(l0)), N_f=N_F, N_c=N_C,
                               n_steps=a.steps, opt=a.opt, seed=1000 + ds,
@@ -100,19 +117,21 @@ def main():
         rec["s2_MLE"] = mle["s2"]
         for name, l in [("l_star", L_STAR), ("MLE", rec["l_MLE"])] + [(f"KF_l0_{l0}", rec["l_KF"][str(l0)])
                                                                       for l0 in INITS]:
-            rec["rel_rmse"][name] = relative_rmse(predict(Xtr, ytr, Xte, lengthscale_to_w(l), LAM), yte)
+            rec["rel_rmse"][name], rec["rel_err_f"][name] = errors(Xtr, ytr, Xte, yte, fte, l)
         per_seed.append(rec)
         print(f"seed {ds:2d}: l_KF(0.5)={rec['l_KF']['0.5']:.4g} l_KF(0.02)={rec['l_KF']['0.02']:.4g} "
               f"l_MLE={rec['l_MLE']:.4g} | rmse l*={rec['rel_rmse']['l_star']:.4g} "
               f"MLE={rec['rel_rmse']['MLE']:.4g} KF0.5={rec['rel_rmse']['KF_l0_0.5']:.4g} "
-              f"KF0.02={rec['rel_rmse']['KF_l0_0.02']:.4g}", flush=True)
+              f"KF0.02={rec['rel_rmse']['KF_l0_0.02']:.4g} | err_f l*={rec['rel_err_f']['l_star']:.4g} "
+              f"MLE={rec['rel_err_f']['MLE']:.4g}", flush=True)
 
     summary = {"lengthscale": {f"KF_l0_{l0}": stats([r["l_KF"][str(l0)] for r in per_seed], L_STAR)
                                for l0 in INITS},
-               "rel_rmse": {}, "side_counts": {}}
+               "rel_rmse": {}, "rel_err_f": {}, "side_counts": {}}
     summary["lengthscale"]["MLE"] = stats([r["l_MLE"] for r in per_seed], L_STAR)
     for name in ["l_star", "MLE"] + [f"KF_l0_{l0}" for l0 in INITS]:
         summary["rel_rmse"][name] = stats([r["rel_rmse"][name] for r in per_seed])
+        summary["rel_err_f"][name] = stats([r["rel_err_f"][name] for r in per_seed])
     for l0 in INITS:
         sides = [r["side_of_l_star"][str(l0)] for r in per_seed]
         summary["side_counts"][f"KF_l0_{l0}"] = {"above": sides.count("above"), "below": sides.count("below")}
