@@ -104,6 +104,9 @@ x ~ U[0,1]^5, f(x) = sin(2 pi x1) + 2 (x2 - 0.5)^2; x3..x5 irrelevant. No noise;
 Methods: (a) isotropic, median heuristic; (b) isotropic, KF; (c) ARD, MLE;
 (d) ARD, KF (N_f = 200, N_c = 100, 5000 steps, init all w_d from the median heuristic).
 Metric: relative test RMSE = RMSE / std(f on test set).
+Addition: ARD-KF also from inits 10x and 0.1x the median-heuristic w (all w_d). For each init report
+final w_1..w_5, test RMSE, and mean rho over 500 fresh batches (N_f = 200, N_c = 100) at the final
+theta, to see whether different inits reach different minima. (b) uses the same KF settings as (d).
 Outputs: results/e2.json (mean and sd test RMSE per method; learned w_1..w_5 for ARD methods),
 results/e2_weights.png (learned w_d, KF vs MLE, log scale), results/e2_rmse.png.
 
