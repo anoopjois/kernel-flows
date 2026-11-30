@@ -51,8 +51,11 @@ Baselines:
 Prediction for every method: f_hat(x*) = k(x*, X) (k(X,X) + lam I)^{-1} y on ALL training points.
 
 ## Layout
-src/kf/{kernels,rho,flow,mle,predict,data}.py ; tests/ ; experiments/{e1_lengthscale,e2_ard}.py ;
-scripts/ ; runs/ (gitignored) ; results/ (json + png, committed) ; README.md
+src/kf/{kernels,rho,flow,mle,predict,data}.py ; tests/ ;
+experiments/{e1_lengthscale,e1_diagnostics,e1_rmse_metrics,e2_ard,e2_diagnostics,e2_multistart,e2_multistart_checks}.py ;
+scripts/ (incl. test7_beta.py -> results/test7.json, check_reproducibility.py -> results/reproducibility.json,
+make_readme_tables.py: README.md generated from scripts/README.template.md + results/*.json) ;
+runs/ (gitignored) ; results/ (json + png, committed) ; README.md
 
 ## Tests (all must pass before any experiment)
 1. Central finite-difference check of the rho gradient (h=1e-6): max relative error < 1e-5, for
@@ -119,7 +122,9 @@ E2 multi-start (experiments/e2_multistart.py; new key in results/e2.json, never 
 [log(0.01 w_med), log(100 w_med)]. Per restart: final w, mean rho over the same 500 batches, test RMSE.
 Per seed: the restart with lowest mean rho (its RMSE and w), the restart with lowest test RMSE (oracle),
 how many restarts reach mean rho < 0.1, and the Spearman correlation of mean rho and test RMSE across
-restarts. README E2 table gets a "multi-start KF (select by rho)" row.
+restarts. README E2 table gets a "multi-start KF (select by rho)" row (median RMSE, median per-seed ratio to MLE
+with range). Checks (experiments/e2_multistart_checks.py, key "multistart_checks"): per seed, test RMSE of the
+lowest-rho restart with w_2 set to 1e-12; l_d(KF lowest rho) / l_d(MLE) for d = 1, 2, l = 1/sqrt(2w).
 Outputs: results/e2.json (mean and sd test RMSE per method; learned w_1..w_5 for ARD methods),
 results/e2_weights.png (learned w_d, KF vs MLE, log scale), results/e2_rmse.png.
 
